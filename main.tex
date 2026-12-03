@@ -1,0 +1,879 @@
+
+\documentclass[10pt,a4paper]{article}
+
+% =========================
+% Packages
+% =========================
+\usepackage[a4paper,left=0.5in,right=0.5in,top=0.98in,bottom=0.63in]{geometry}
+\usepackage{mathpazo}
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{url}
+\usepackage{enumitem}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{hyperref}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=black,
+    citecolor=black,
+    urlcolor=blue
+}
+
+\setlength{\textfloatsep}{7pt}
+\setlength{\intextsep}{6pt}
+\setlength{\parskip}{1pt}
+\setlength{\parindent}{0.3in}
+\setlength{\emergencystretch}{2em}
+\setlist{nosep,leftmargin=*}
+
+% =========================
+% Title and Authors
+% =========================
+\title{
+DevCompass: A Development-Stage-Aware Multi-LLM
+Routing and Prompt Optimization Agent
+under Usage Constraints
+}
+
+\author{
+Aizhen Lin\\[3pt]
+{\small
+Department of Information Technology\\
+National Chung Hsing University, Taiwan\\
+Email: w115050011@smail.nchu.edu.tw
+}
+}
+
+\makeatletter
+\renewcommand{\maketitle}{%
+\begin{flushleft}
+{\small\itshape Proceeding Paper\par}
+\vspace{0.5em}
+{\LARGE\bfseries \@title\par}
+\vspace{0.75em}
+{\normalsize\@author\par}
+\end{flushleft}
+}
+\makeatother
+
+\begin{document}
+
+\maketitle
+
+% =====================================================
+% PAGE 1: ABSTRACT AND INTRODUCTION
+% =====================================================
+
+\begin{abstract}
+The rapid integration of large language models (LLMs) into
+software development has created new productivity opportunities.
+However, usage quotas and computational constraints have become
+practical bottlenecks for developers. At Google I/O 2026,
+Google introduced compute-based usage limits for Gemini,
+including five-hour refresh intervals and weekly caps.
+Following user feedback, usage limits for its Antigravity
+coding environment were increased twice within the same week
+\cite{google2026,schoon2026}. These changes demonstrate that
+AI consumption is increasingly determined by computational
+complexity rather than simply the number of prompts.
+
+Existing development workflows require different levels of
+reasoning, coding, and verification across their stages.
+Nevertheless, developers often select AI platforms and models
+based on personal experience, without systematically considering
+task complexity, remaining quotas, or prompt efficiency.
+Although LLM routing has demonstrated substantial cost-saving
+potential, recent benchmarks reveal that routing methods do
+not consistently outperform simple baselines
+\cite{routellm,llmrouterbench}. Furthermore, prompt engineering
+remains challenging for general users due to rapidly changing
+models and task requirements \cite{apo2025}.
+
+To address these challenges, this project proposes
+\textbf{DevCompass}, a development-stage-aware multi-LLM routing
+and prompt optimization agent. The proposed system identifies
+the current software development stage, estimates task
+complexity and token requirements, evaluates available
+platform quotas, and recommends an appropriate AI platform,
+model, and operating mode. It also generates an optimized
+platform-specific prompt.
+
+The system integrates development-domain knowledge, quota
+management, model routing, and prompt optimization into a
+unified workflow. Its effectiveness will be evaluated using
+stage-labeled development tasks and comparisons against
+fixed-model, random, rule-based, user-preference, and
+RouteLLM baselines. The expected outcome is to reduce AI
+consumption while maintaining acceptable response quality
+and improving developers' control over limited AI resources.
+\end{abstract}
+
+\noindent\textbf{Keywords:} Large Language Models; AI Agent; LLM Routing; Prompt Optimization; Software Development; Usage Quota Management.
+
+\section{Introduction}
+
+\subsection{Background and Motivation}
+
+Large Language Models have transformed software development
+by supporting requirements analysis, architecture design,
+code generation, debugging, testing, and documentation.
+Developers can now delegate substantial portions of their
+workflows to AI-powered assistants.
+
+However, increased dependence on these tools introduces
+another problem: resource availability.
+
+Google announced compute-based usage limits for Gemini in
+May 2026. The limits consider prompt complexity, features
+used, and conversation length, with five-hour refresh
+intervals and additional weekly restrictions \cite{google2026}.
+Antigravity users also experienced rapid quota exhaustion,
+leading Google to increase usage limits twice during the
+same week \cite{schoon2026}.
+
+This situation reveals an important issue:
+developers must manage not only their development tasks
+but also the computational resources consumed by AI tools.
+
+\subsection{Problem Definition}
+
+Software development consists of multiple stages, each
+requiring different AI capabilities. A simple documentation
+request may not require an expensive reasoning model,
+whereas complex architectural decisions or debugging tasks
+may require stronger reasoning capabilities.
+
+Three problems are identified:
+
+\begin{enumerate}
+    \item \textbf{Model Selection:} Developers lack a
+    systematic method for matching task requirements
+    with suitable AI platforms and models.
+
+    \item \textbf{Quota Uncertainty:} Usage limits differ
+    across platforms and may depend on computational
+    complexity, making consumption difficult to predict.
+
+    \item \textbf{Prompt Inefficiency:} Poorly structured
+    prompts may increase token consumption and produce
+    incomplete or irrelevant responses.
+\end{enumerate}
+
+\subsection{Research Gap}
+
+Existing research mainly investigates model routing
+or automatic prompt optimization independently.
+However, practical development environments require
+these capabilities to operate together.
+
+In particular, current approaches do not sufficiently
+integrate development-stage classification, task
+complexity, platform-specific quota availability,
+and prompt optimization into one decision-making process.
+
+\subsection{Research Contributions}
+
+This project aims to make four contributions:
+
+\begin{itemize}
+    \item A six-stage software development classification
+    mechanism for understanding developer requirements.
+
+    \item A multi-platform routing mechanism considering
+    task complexity, estimated consumption, and remaining
+    usage quotas.
+
+    \item A platform-aware prompt optimization module
+    designed to reduce unnecessary token consumption.
+
+    \item An integrated AI Agent that provides explainable
+    tool recommendations and optimized prompts.
+\end{itemize}
+
+% =====================================================
+% PAGE 2: RELATED WORK
+% =====================================================
+
+\section{Related Work}
+
+This section reviews three research areas relevant to
+DevCompass: LLM routing, automatic prompt optimization,
+and development-oriented AI agents.
+
+\subsection{LLM Routing}
+
+LLM routing selects an appropriate model for each query
+instead of sending every request to the same model.
+
+Ong et al. introduced RouteLLM, a framework that learns
+routing decisions from preference data. Their experiments
+reported cost reductions exceeding 85\% on MT Bench while
+maintaining approximately 95\% of GPT-4 performance
+under the evaluated setting \cite{routellm}.
+
+This demonstrates that model selection can substantially
+improve resource efficiency.
+
+However, RouteLLM primarily investigates routing between
+stronger and weaker models. A practical development
+environment may involve multiple providers, model families,
+operating modes, and quota mechanisms.
+
+Li et al. introduced LLMRouterBench, which evaluates
+routing methods across more than 400,000 instances,
+21 datasets, and 33 models. Their findings indicate that
+several routing methods do not reliably outperform
+simple baselines, while a considerable performance gap
+remains compared with an Oracle router \cite{llmrouterbench}.
+
+These findings suggest that routing decisions must be
+evaluated carefully rather than assuming that a more
+complex router is automatically better.
+
+\subsection{Automatic Prompt Optimization}
+
+Prompt engineering influences the quality, structure,
+and efficiency of LLM responses.
+
+Ramnath et al. reviewed automatic prompt optimization
+(APO) techniques and identified the continuing challenges
+faced by end users as models, tasks, and prompting
+practices evolve \cite{apo2025}.
+
+Automatic optimization can improve instructions,
+examples, and task-specific structures. Nevertheless,
+optimization objectives may differ depending on the
+target model and the available computational budget.
+
+For software development, a prompt for debugging
+should contain relevant code, error messages, and
+reproduction conditions. A prompt for architecture
+design requires system requirements, constraints,
+and design objectives.
+
+Therefore, DevCompass treats development-stage
+information as an important input to prompt construction.
+
+\subsection{AI Agents for Development}
+
+AI agents extend conventional chat-based interaction
+by combining planning, tool usage, information retrieval,
+and decision-making.
+
+In a development environment, an agent should understand
+the user's task, identify relevant resources, select
+appropriate tools, and produce actionable outputs.
+
+DevCompass adopts this agent-oriented approach.
+Rather than generating an answer directly, the agent
+first determines the development context and then
+performs resource-aware recommendations.
+
+\subsection{Article Summary and Comparison}
+
+Table~\ref{tab:related} summarizes the main research
+directions and their relevance to this project.
+
+\begin{table}[t]
+\centering
+\caption{Summary of Related Research}
+\label{tab:related}
+\small
+\begin{tabularx}{\textwidth}{
+>{\raggedright\arraybackslash}p{1.8cm}
+>{\raggedright\arraybackslash}p{0.8cm}
+>{\raggedright\arraybackslash}X
+>{\raggedright\arraybackslash}X
+>{\raggedright\arraybackslash}X
+}
+\toprule
+\textbf{Reference} &
+\textbf{Year} &
+\textbf{Method / Contribution} &
+\textbf{Limitation} &
+\textbf{Relevance to DevCompass}\\
+\midrule
+
+RouteLLM \cite{routellm}
+& 2024
+& Preference-based LLM routing and cost-performance
+optimization.
+& Focuses primarily on model routing and evaluated
+model configurations.
+& Provides the foundation for resource-aware model selection.\\
+
+Automatic Prompt Optimization Survey \cite{apo2025}
+& 2025
+& Reviews automated prompt optimization techniques
+and evaluation approaches.
+& Prompt optimization remains sensitive to task and
+model changes.
+& Supports stage-aware and platform-aware prompt generation.\\
+
+\shortstack[l]{LLMRouter\\Bench} \cite{llmrouterbench}
+& 2026
+& Unified routing benchmark with multiple datasets,
+models, and routing baselines.
+& Routing methods may fail to outperform simple
+baselines consistently.
+& Provides evaluation principles and comparison methods.\\
+
+Google AI Usage Updates \cite{google2026}
+& 2026
+& Introduces compute-based usage limits and
+time-based quota refresh mechanisms.
+& Usage constraints vary by product and subscription.
+& Motivates quota-aware recommendation and resource tracking.\\
+
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Research Gap and Proposed Direction}
+
+The literature indicates three important observations:
+
+\begin{enumerate}
+    \item Routing can reduce costs, but routing quality
+    is not guaranteed.
+
+    \item Prompt optimization can improve efficiency,
+    but prompts must adapt to different tasks and models.
+
+    \item Real-world AI development requires consideration
+    of resource availability and operational constraints.
+\end{enumerate}
+
+DevCompass addresses these issues through an integrated
+decision framework that combines development context,
+quota information, model capabilities, and prompt quality.
+
+% =====================================================
+% PAGE 3: DEEP RESEARCH
+% =====================================================
+
+\section{Deep Research}
+
+To establish the domain knowledge required by DevCompass,
+this project investigates five core mindsets, three
+professional controversies, and ten advanced questions.
+
+\subsection{Five Core Mindsets}
+
+\begin{enumerate}
+    \item \textbf{Task-First Thinking:}
+    Model selection should begin with understanding
+    the actual development task rather than choosing
+    a favorite AI platform in advance.
+
+    \item \textbf{Capability-Cost Trade-off:}
+    A stronger model is not always necessary.
+    The required reasoning capability should be balanced
+    against its computational cost.
+
+    \item \textbf{Context-Aware Prompting:}
+    Prompt structure should reflect the development
+    stage, task constraints, expected output, and
+    target model characteristics.
+
+    \item \textbf{Resource-Aware Planning:}
+    Remaining quotas, refresh schedules, and estimated
+    consumption should influence routing decisions.
+
+    \item \textbf{Evidence-Based Evaluation:}
+    Recommendations should be evaluated using response
+    quality, resource consumption, and real development
+    task performance rather than subjective preference.
+\end{enumerate}
+
+\subsection{Three Major Professional Controversies}
+
+\textbf{Controversy 1: Is the strongest model always the
+best choice?}
+
+One perspective argues that stronger models provide
+better reasoning and reduce the risk of incorrect results.
+The opposing perspective emphasizes that smaller models
+can handle routine tasks at lower cost.
+
+The expected consensus is that model selection should
+depend on task complexity and required quality.
+
+\textbf{Controversy 2: Can automatic routing consistently
+outperform simple rules?}
+
+Learned routers can capture complex relationships between
+queries and model capabilities. However, LLMRouterBench
+shows that several sophisticated routing approaches
+do not reliably outperform simple baselines \cite{llmrouterbench}.
+
+Therefore, routing complexity must be justified by
+measurable improvements.
+
+\textbf{Controversy 3: Should prompts be optimized for
+minimum token consumption or maximum response quality?}
+
+Shorter prompts may reduce consumption but can remove
+important instructions or context. Longer prompts may
+improve completeness but increase computational costs.
+
+The proposed approach treats prompt optimization as
+a constrained quality-efficiency problem.
+
+\subsection{Ten Advanced Research Questions}
+
+\begin{enumerate}
+    \item Why should development stages influence model selection?
+
+    \item What happens when the remaining quota is insufficient
+    for the recommended model?
+
+    \item How should the system estimate token consumption
+    before executing a task?
+
+    \item What trade-offs exist between model capability,
+    latency, and computational cost?
+
+    \item How should the router behave when its confidence
+    in a recommendation is low?
+
+    \item Can a smaller model produce results equivalent
+    to a stronger model for routine programming tasks?
+
+    \item How should prompts be adapted across different
+    tokenizer implementations?
+
+    \item What happens when a platform changes its quota
+    policy without providing an accessible API?
+
+    \item How can human evaluation complement automated
+    LLM-as-a-Judge assessment?
+
+    \item Under what conditions should the system refuse
+    a low-cost recommendation and select a stronger model?
+\end{enumerate}
+
+\subsection{Domain Knowledge Requirements}
+
+DevCompass requires a continuously maintained knowledge
+base containing:
+
+\begin{itemize}
+    \item Development-stage definitions and task examples.
+    \item Platform and model capability descriptions.
+    \item Context-window and tokenizer characteristics.
+    \item Pricing, quota, and refresh-policy information.
+    \item Prompt templates and optimization guidelines.
+\end{itemize}
+
+All platform information should include its source,
+last verification date, and confidence level to reduce
+the risk of making recommendations based on outdated
+quota policies.
+
+% =====================================================
+% PAGE 4: PROPOSED SCHEME
+% =====================================================
+
+\section{Proposed Scheme}
+
+\subsection{Aim and System Objectives}
+
+This project proposes DevCompass, a domain-oriented
+AI Agent that assists software developers in selecting
+appropriate AI tools while managing limited usage resources.
+
+The system has two primary outputs:
+
+\begin{enumerate}
+    \item A recommended AI platform, model, and operating mode.
+    \item An optimized prompt customized for the selected
+    platform and development stage.
+\end{enumerate}
+
+\subsection{Six Development Stages}
+
+The system classifies development tasks into six stages:
+
+\begin{enumerate}
+    \item \textbf{Ideation and Requirements Clarification:}
+    Understanding project goals, requirements, and constraints.
+
+    \item \textbf{Planning and Design:}
+    System architecture, database design, and technical planning.
+
+    \item \textbf{Implementation and Debugging:}
+    Code generation, code modification, and error analysis.
+
+    \item \textbf{Testing:}
+    Test case generation, debugging verification, and
+    quality assurance.
+
+    \item \textbf{Documentation:}
+    Technical documentation, comments, and user manuals.
+
+    \item \textbf{Deployment and Maintenance:}
+    Deployment planning, monitoring, troubleshooting,
+    and system maintenance.
+\end{enumerate}
+
+\subsection{System Architecture}
+
+The proposed architecture consists of seven major modules.
+
+\begin{figure*}[t]
+\centering
+\fbox{
+\begin{minipage}{0.94\textwidth}
+\centering
+\textbf{DevCompass: Development-Aware AI Agent}
+
+\vspace{3pt}
+\begin{tabular}{c}
+\textbf{\textcircled{1} User Interface and Requirement Input}\\
+$\downarrow$\\
+\textbf{\textcircled{2} Development Stage Classification}\\
+$\downarrow$\\
+\textbf{\textcircled{3} Task Complexity and Token Estimation}\\
+$\downarrow$\\
+\textbf{\textcircled{4} Domain Knowledge and Quota Retrieval}\\
+$\downarrow$\\
+\textbf{\textcircled{5} Multi-LLM Routing and Decision Engine}\\
+$\downarrow$\\
+\textbf{\textcircled{6} Platform-Specific Prompt Optimization}\\
+$\downarrow$\\
+\textbf{\textcircled{7} Recommendation and Explanation Output}
+\end{tabular}
+
+\vspace{4pt}
+\hrule
+\vspace{4pt}
+\textbf{Knowledge Sources:}
+ChatGPT | Claude | Gemini | IDE Agents |
+Model Capabilities | Quota Policies | Prompt Templates
+
+\vspace{3pt}
+\textbf{Feedback Loop:}
+User Feedback | Actual Consumption | Quality Evaluation
+\end{minipage}
+}
+\caption{Proposed DevCompass System Architecture}
+\label{fig:architecture}
+\end{figure*}
+
+\textbf{Module 1: User Interface.}
+Receives development requirements through natural-language
+interaction.
+
+\textbf{Module 2: Stage Classification.}
+Identifies the development stage and extracts task
+requirements through an LLM-based classifier.
+
+\textbf{Module 3: Complexity Estimation.}
+Estimates task difficulty, context requirements, and
+expected token consumption.
+
+\textbf{Module 4: Knowledge and Quota Retrieval.}
+Retrieves model capabilities, pricing, quota policies,
+and available usage information.
+
+\textbf{Module 5: Routing Engine.}
+Evaluates candidate platforms according to task
+suitability, remaining quota, and estimated cost.
+
+\textbf{Module 6: Prompt Optimization.}
+Generates a structured prompt adapted to the selected
+model and development stage.
+
+\textbf{Module 7: Recommendation Output.}
+Provides the recommended tool, model, mode, optimized
+prompt, and decision rationale.
+
+\subsection{Quota-Aware Routing Formulation}
+
+Let $M$ denote the candidate model set.
+For each model $m \in M$, define:
+
+\begin{itemize}
+    \item $Q_m$: estimated remaining quota.
+    \item $C_m$: estimated task consumption.
+    \item $P_m$: predicted response quality.
+    \item $L_m$: expected response latency.
+    \item $S_m$: task-model suitability score.
+\end{itemize}
+
+The routing problem is formulated as:
+
+\begin{equation}
+\max_{m \in M}
+\left[
+\alpha P_m+\beta S_m-\gamma C_m-\delta L_m
+\right]
+\end{equation}
+
+subject to:
+
+\begin{equation}
+C_m \leq Q_m
+\end{equation}
+
+where $\alpha,\beta,\gamma,\delta$ are configurable
+weights representing quality, suitability, consumption,
+and latency preferences.
+
+A model that cannot satisfy the estimated quota
+constraint is excluded from the feasible candidate set.
+
+Because different platforms use different quota
+accounting mechanisms, $C_m$ is treated as an estimated
+resource-consumption measure rather than a universally
+equivalent token count.
+
+\subsection{Quota Information Acquisition}
+
+Quota information is handled through three levels:
+
+\begin{enumerate}
+    \item \textbf{Automatic Retrieval:} Read official
+    usage information when an authorized interface
+    is available.
+
+    \item \textbf{User Input:} Allow developers to enter
+    their remaining quota when automatic access is unavailable.
+
+    \item \textbf{Local Estimation:} Maintain a local usage
+    history to estimate consumption and quota changes.
+\end{enumerate}
+
+The system must distinguish verified quota values
+from user-provided or estimated values.
+
+% =====================================================
+% PAGE 5: FLOWCHART, ALGORITHM, EXPERIMENTS, CONCLUSION
+% =====================================================
+
+\subsection{Implementation Flow}
+
+The complete interaction process is:
+
+\begin{enumerate}
+    \item Receive the user's development request.
+    \item Identify the development stage.
+    \item Estimate task complexity and token requirements.
+    \item Retrieve model capabilities and quota information.
+    \item Filter models that cannot satisfy resource constraints.
+    \item Rank the remaining candidate models.
+    \item Optimize the prompt for the selected platform.
+    \item Present the recommendation and supporting rationale.
+    \item Collect feedback and actual consumption information.
+\end{enumerate}
+
+If quota information is unavailable or uncertain,
+the agent requests user confirmation instead of
+assuming that a platform has sufficient resources.
+
+\subsection{Core Agent Pseudocode}
+
+\begin{algorithm}[t]
+\caption{DevCompass Routing and Prompt Optimization}
+\label{alg:devcompass}
+\begin{algorithmic}[1]
+\REQUIRE User request $R$, platform set $M$
+\ENSURE Recommendation $D$, optimized prompt $P$
+
+\STATE Analyze user request $R$
+\STATE Classify development stage $G$
+\STATE Estimate complexity $K$ and consumption $C$
+\STATE Retrieve model knowledge and quota data $Q$
+
+\STATE Initialize feasible model set $F=\emptyset$
+
+\FOR{each model $m$ in $M$}
+    \STATE Estimate model suitability $S_m$
+    \STATE Evaluate quality $P_m$ and consumption $C_m$
+    \IF{quota information is sufficient}
+        \IF{$C_m \leq Q_m$}
+            \STATE Add $m$ to $F$
+        \ENDIF
+    \ELSE
+        \STATE Request user confirmation
+    \ENDIF
+\ENDFOR
+
+\IF{$F$ is empty}
+    \STATE Return resource constraint warning
+\ELSE
+    \STATE Rank candidates in $F$
+    \STATE Select the highest-ranked model $m^*$
+    \STATE Optimize prompt for $G$ and $m^*$
+    \STATE Generate recommendation $D$
+\ENDIF
+
+\STATE Present $D$ and optimized prompt $P$
+\STATE Record feedback and actual consumption
+\RETURN $D,P$
+\end{algorithmic}
+\end{algorithm}
+
+\section{Experimental Design}
+
+\subsection{Dataset and Evaluation Tasks}
+
+A stage-labeled development task dataset will be
+constructed using practical software development
+scenarios and publicly available datasets.
+
+Tasks will be divided into six categories corresponding
+to the development stages described in Section IV.
+
+Each task will include its original request, expected
+output, complexity label, and evaluation criteria.
+
+\subsection{Baseline Methods}
+
+Five baseline approaches will be evaluated:
+
+\begin{enumerate}
+    \item \textbf{Fixed Flagship Model:}
+    Always uses the strongest available model.
+
+    \item \textbf{Random Routing:}
+    Randomly selects an eligible model.
+
+    \item \textbf{Rule-Based Routing:}
+    Uses predefined development-stage and complexity rules.
+
+    \item \textbf{User Preference:}
+    Selects models according to the user's habitual choices.
+
+    \item \textbf{RouteLLM:}
+    Uses an existing routing framework as a comparison
+    method, subject to compatible model and evaluation settings.
+\end{enumerate}
+
+\subsection{Evaluation Metrics}
+
+The evaluation will consider:
+
+\begin{itemize}
+    \item \textbf{Response Quality:} LLM-as-a-Judge
+    evaluation supplemented by human assessment.
+
+    \item \textbf{Resource Consumption:} Actual token usage
+    and platform-specific quota consumption.
+
+    \item \textbf{Quota Exhaustion Rate:} Frequency of
+    unexpected resource exhaustion.
+
+    \item \textbf{Prompt Efficiency:} Token reduction
+    between original and optimized prompts.
+
+    \item \textbf{User Satisfaction:} Feedback on
+    recommendation usefulness and prompt quality.
+\end{itemize}
+
+Prompt optimization will be evaluated under identical
+task and model settings to isolate the effect of
+prompt changes.
+
+\subsection{Expected Findings}
+
+The expected results are:
+
+\begin{itemize}
+    \item DevCompass will reduce resource consumption
+    compared with always using a flagship model.
+
+    \item Response quality will remain within an
+    acceptable predefined tolerance.
+
+    \item Quota-aware routing will reduce unexpected
+    quota exhaustion.
+
+    \item Optimized prompts will reduce unnecessary
+    tokens while maintaining comparable response quality.
+\end{itemize}
+
+The target improvements will be defined before
+experimentation. No experimental results are claimed
+at this proposal stage.
+
+\section{Conclusion and Future Work}
+
+This project proposes DevCompass, an integrated
+AI Agent for development-stage-aware multi-LLM routing
+and prompt optimization.
+
+Unlike conventional AI tool selection, the proposed
+system considers development requirements, model
+capabilities, estimated consumption, and remaining
+platform quotas simultaneously.
+
+The main contribution is a unified decision framework
+that connects software development knowledge with
+resource-aware AI utilization.
+
+Future work will focus on implementing the agent,
+building a stage-labeled task dataset, integrating
+additional AI platforms, validating quota estimation,
+and conducting comparative experiments.
+
+Ultimately, DevCompass aims to help developers use
+AI resources more efficiently without sacrificing
+the quality of software development.
+
+% =====================================================
+% REFERENCES
+% =====================================================
+
+\begin{thebibliography}{00}
+
+\bibitem{routellm}
+I. Ong, A. Almahairi, V. Wu, W.-L. Chiang,
+T. Wu, J. E. Gonzalez, M. W. Kadous, and I. Stoica,
+``RouteLLM: Learning to Route LLMs with Preference Data,''
+arXiv preprint, 2024.
+Available: \url{https://arxiv.org/abs/2406.18665}
+
+\bibitem{llmrouterbench}
+H. Li et al.,
+``LLMRouterBench: A Massive Benchmark and Unified
+Framework for LLM Routing,''
+Findings of ACL, 2026.
+Available: \url{https://aclanthology.org/2026.findings-acl.1881/}
+
+\bibitem{apo2025}
+K. Ramnath et al.,
+``A Systematic Survey of Automatic Prompt Optimization
+Techniques,''
+Proceedings of EMNLP, 2025, pp. 33078--33110.
+doi: 10.18653/v1/2025.emnlp-main.1681.
+
+\bibitem{google2026}
+Google,
+``Google AI Subscription Updates from Google I/O 2026,''
+Google, May 2026.
+Available: \url{https://blog.google/products-and-platforms/products/google-one/google-ai-subscriptions/}
+
+\bibitem{schoon2026}
+B. Schoon,
+``Google Has Tripled Gemini Usage Limits for
+Antigravity, Twice,''
+9to5Google, May 21, 2026.
+Available: \url{https://9to5google.com/2026/05/21/google-has-tripled-gemini-usage-limits-for-antigravity-twice/}
+
+\bibitem{googleprism}
+OpenAI,
+``Prism: An AI-Native LaTeX Workspace,''
+OpenAI.
+Available: \url{https://openai.com/prism/}
+
+\end{thebibliography}
+
+\end{document}
